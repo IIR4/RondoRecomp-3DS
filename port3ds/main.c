@@ -153,6 +153,10 @@ int main(int argc, char **argv)
     gfxInitDefault();
     consoleInit(GFX_BOTTOM, NULL);
 
+    /* New Nintendo 3DS performance mode: faster ARM11 clock and larger L2. */
+    osSetSpeedupEnable(true);
+    APT_SetAppCpuTimeLimit(80);
+
     char error[256] = {0};
     const char *disc_path = GAME_CUE;
     FILE *probe = fopen(GAME_CUE, "rb");
@@ -191,7 +195,7 @@ int main(int argc, char **argv)
     audio_init();
     while (aptMainLoop()) {
         hidScanInput();
-        if (hidKeysDown() & KEY_START) break;
+        /* START is the PC Engine RUN button; HOME exits through aptMainLoop(). */
         machine.pad = read_pad();
         pce_run_frame(&machine);
         present_top();
