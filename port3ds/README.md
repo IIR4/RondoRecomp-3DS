@@ -8,7 +8,7 @@
 - NDSP stereo PCM output at the upstream 44.1 kHz sample rate.
 - PC Engine backup RAM loaded from and saved to SD storage.
 - ARMv6K coroutine context switching for the New 3DS ARM11 CPU.
-- CMake build and GitHub Actions packaging of a homebrew `.3dsx` file.
+- CMake cross-build target and GitHub Actions upload of a homebrew `.3dsx` file.
 
 ## Build
 
@@ -17,10 +17,10 @@ Install devkitPro with devkitARM, libctru, citro3d and 3ds-cmake. Clone this rep
 ```sh
 git clone --recurse-submodules https://github.com/IIR4/RondoRecomp-3DS.git
 cmake -S port3ds -B build-3ds -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_BUILD_TYPE=Release
-cmake --build build-3ds --parallel 2
+cmake --build build-3ds --target rondo3ds_3dsx --parallel 2
 ```
 
-Build the default target set, not only the ELF executable: devkitPro's `ctr_create_3dsx` generation target must also run. CI verifies that `build-3ds/rondo3ds.3dsx` exists before uploading it.
+Build the `rondo3ds_3dsx` target: this also invokes devkitPro's 3DSX generation step. CI verifies that `build-3ds/rondo3ds.3dsx` exists and is non-empty before uploading it.
 
 ## SD card layout
 
@@ -35,7 +35,7 @@ No game disc image, BIOS, or other copyrighted game assets are included.
 
 ## Not yet verified / outstanding
 
-- Successful generation and publication of the `.3dsx` artifact is being checked by CI.
+- The CI job must complete its build, verify, and artifact-upload steps before a downloadable `.3dsx` is confirmed.
 - CIA packaging and install testing.
 - Touch-screen menus, configurable controls, and settings.
 - Robust suspend/resume and error recovery.
