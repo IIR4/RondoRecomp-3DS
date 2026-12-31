@@ -39,28 +39,52 @@ static uint8_t read_pad(void)
     return pad;
 }
 
-static void load_save(void)
+static bool read_save_file(const char *path)
 {
-    FILE *f = fopen(SAVE_FILE, "rb");
-    if (!f) return;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
     uint8_t data[0x800];
     size_t n = fread(data, 1, sizeof data, f);
-    fclose(f);
-    if (n == sizeof data && !memcmp(data, "HUBM", 4))
-        memcpy(machine.bram, data, sizeof data);
+    int close_result = fclose(f);
+    if (n != sizeof data || close_result != 0 || memcmp(data, "HUBM", 4))
+        return false;
+    memcpy(machine.bram, data, sizeof data);
+    return true;
+}
+
+static void load_save(void)
+{
+    /* Recover the previous complete save if power was lost during replacement. */
+    if (!read_save_file(SAVE_FILE))
+        (void)read_save_file(SAVE_FILE ".bak");
 }
 
 static void save_if_dirty(void)
 {
     if (!machine.bram_dirty) return;
+
     FILE *f = fopen(SAVE_FILE ".tmp", "wb");
     if (!f) return;
     size_t n = fwrite(machine.bram, 1, 0x800, f);
     int close_result = fclose(f);
-    if (n == 0x800 && close_result == 0 && rename(SAVE_FILE ".tmp", SAVE_FILE) == 0)
-        machine.bram_dirty = false;
-    else
+    if (n != 0x800 || close_result != 0) {
         remove(SAVE_FILE ".tmp");
+        return;
+    }
+
+    /*
+     * FAT rename generally cannot replace an existing destination. Keep the
+     * previous save as a recovery copy until the new file is in place.
+     */
+    remove(SAVE_FILE ".bak");
+    bool had_old = (rename(SAVE_FILE, SAVE_FILE ".bak") == 0);
+    if (rename(SAVE_FILE ".tmp", SAVE_FILE) == 0) {
+        machine.bram_dirty = false;
+        if (had_old) remove(SAVE_FILE ".bak");
+    } else {
+        if (had_old) (void)rename(SAVE_FILE ".bak", SAVE_FILE);
+        remove(SAVE_FILE ".tmp");
+    }
 }
 
 static void present_top(void)
