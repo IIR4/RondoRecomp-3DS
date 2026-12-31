@@ -16,6 +16,7 @@
 #define GAME_CUE  "sdmc:/3ds/RondoRecomp/game.cue"
 #define GAME_CHD  "sdmc:/3ds/RondoRecomp/game.chd"
 #define SAVE_FILE "sdmc:/3ds/RondoRecomp/save.bram"
+#define SETTINGS_FILE "sdmc:/3ds/RondoRecomp/settings.bin"
 #define AUDIO_FRAMES 735
 #define AUDIO_BUFS 3
 
@@ -23,6 +24,109 @@ static Pce machine;
 static ndspWaveBuf wave[AUDIO_BUFS];
 static int16_t *audio_mem[AUDIO_BUFS];
 static bool audio_ready;
+static bool smooth_fades;
+static bool widescreen;
+static bool touch_was_down;
+static u64 fps_epoch;
+static unsigned fps_frames;
+static unsigned fps_value;
+
+static void settings_load(void)
+{
+    uint8_t d[8];
+    FILE *f = fopen(SETTINGS_FILE, "rb");
+    if (!f) return;
+    size_t n = fread(d, 1, sizeof d, f);
+    fclose(f);
+    if (n != sizeof d || memcmp(d, "R3DS", 4) || d[4] != 1 ||
+        d[6] != (uint8_t)(d[5] ^ 0xA5) || d[7] != 0x5A)
+        return;
+    smooth_fades = (d[5] & 1) != 0;
+    widescreen = (d[5] & 2) != 0;
+}
+
+static void settings_save(void)
+{
+    uint8_t d[8] = {'R','3','D','S',1,0,0,0x5A};
+    d[5] = (uint8_t)((smooth_fades ? 1 : 0) | (widescreen ? 2 : 0));
+    d[6] = (uint8_t)(d[5] ^ 0xA5);
+    FILE *f = fopen(SETTINGS_FILE ".tmp", "wb");
+    if (!f) return;
+    size_t n = fwrite(d, 1, sizeof d, f);
+    int closed = fclose(f);
+    if (n != sizeof d || closed != 0) {
+        remove(SETTINGS_FILE ".tmp");
+        return;
+    }
+    remove(SETTINGS_FILE ".bak");
+    bool old = rename(SETTINGS_FILE, SETTINGS_FILE ".bak") == 0;
+    if (rename(SETTINGS_FILE ".tmp", SETTINGS_FILE) == 0) {
+        if (old) remove(SETTINGS_FILE ".bak");
+    } else {
+        if (old) (void)rename(SETTINGS_FILE ".bak", SETTINGS_FILE);
+        remove(SETTINGS_FILE ".tmp");
+    }
+}
+
+static void settings_apply(void)
+{
+    vce_set_smooth_fades(smooth_fades);
+    machine.vdc.wide = widescreen ? 56 : 0;
+}
+
+static void settings_toggle(bool fade)
+{
+    if (fade) smooth_fades = !smooth_fades;
+    else widescreen = !widescreen;
+    settings_apply();
+    settings_save();
+}
+
+static void bottom_status(void)
+{
+    consoleClear();
+    printf(" RONDO RECOMP / NEW 3DS\n");
+    printf("------------------------------\n");
+    printf(" Touch or press X: smooth fades\n");
+    printf(" Touch or press Y: wide display\n\n");
+    printf(" Smooth fades : %s\n", smooth_fades ? "ON" : "OFF");
+    printf(" Wide display : %s\n", widescreen ? "ON" : "OFF");
+    printf(" Frame rate   : %u FPS\n", fps_value);
+    printf("\n A = Attack   B = Subweapon\n");
+    printf(" START = RUN   SELECT = Select\n");
+    printf("\n HOME = Exit safely\n");
+}
+
+static void settings_input(void)
+{
+    u32 down = hidKeysDown();
+    if (down & KEY_X) settings_toggle(true);
+    if (down & KEY_Y) settings_toggle(false);
+
+    touchPosition touch;
+    hidTouchRead(&touch);
+    bool pressed = (hidKeysHeld() & KEY_TOUCH) != 0;
+    if (pressed && !touch_was_down) {
+        if (touch.py >= 35 && touch.py <= 105) {
+            if (touch.px < 160) settings_toggle(true);
+            else settings_toggle(false);
+        }
+    }
+    touch_was_down = pressed;
+}
+
+static void fps_update(void)
+{
+    ++fps_frames;
+    u64 now = osGetTime();
+    if (!fps_epoch) fps_epoch = now;
+    if (now - fps_epoch >= 1000) {
+        fps_value = (unsigned)((u64)fps_frames * 1000 / (now - fps_epoch));
+        fps_frames = 0;
+        fps_epoch = now;
+        bottom_status();
+    }
+}
 
 static uint8_t read_pad(void)
 {
@@ -212,6 +316,9 @@ int main(int argc, char **argv)
     }
 
     load_save();
+    settings_load();
+    settings_apply();
+    bottom_status();
     pce_set_program(&decomp_program);
     if (!pce_boot(&machine, error, sizeof error)) {
         printf("Disc boot failed:\n%s\n", error);
@@ -224,8 +331,11 @@ int main(int argc, char **argv)
     while (aptMainLoop()) {
         hidScanInput();
         /* START is the PC Engine RUN button; HOME exits through aptMainLoop(). */
+        settings_input();
         machine.pad = read_pad();
+        machine.vdc.wide = widescreen ? 56 : 0;
         pce_run_frame(&machine);
+        fps_update();
         present_top();
         audio_pump();
         save_if_dirty();
