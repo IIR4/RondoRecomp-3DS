@@ -1,39 +1,42 @@
-# 3DS host layer
+# New Nintendo 3DS port layer
 
-This directory contains the first libctru host implementation for New Nintendo 3DS.
+## Current implementation
 
-## Implemented in this initial pass
+- libctru application lifecycle and top-screen framebuffer presentation.
+- New Nintendo 3DS button mapping to PC Engine controls.
+- Upstream decompiled game program activated through `decomp_program`.
+- NDSP stereo PCM output at the upstream 44.1 kHz sample rate.
+- PC Engine backup RAM loaded from and saved to SD storage.
+- CMake target and GitHub Actions build workflow for a homebrew `.3dsx` artifact.
 
-- libctru application startup and shutdown.
-- PCE machine initialization from `sdmc:/3ds/RondoRecomp/game.cue`.
-- New 3DS buttons mapped to the PC Engine I/II, Select, Run and direction inputs.
-- PCE framebuffer presented on the top screen with aspect-ratio-preserving nearest-neighbour scaling.
-- A devkitPro CMake target that links the upstream `pce` and `decomp` libraries and emits a `.3dsx`.
+## Build
 
-## Not implemented or verified yet
-
-- NDSP audio output (the upstream mixer is 44.1 kHz stereo).
-- BRAM persistence and save-state UI.
-- Pause/settings menus, touch-screen UI, and suspend/resume handling.
-- Frame pacing and performance profiling on New 3DS hardware.
-- CIA packaging and installation testing.
-- Full playthrough compatibility. A successful compile is not proof that the game runs correctly.
-
-## Build prerequisites
-
-Use devkitPro with devkitARM, libctru, citro3d and the 3DS CMake toolchain. Configure this directory with:
+Install devkitPro with devkitARM, libctru, citro3d and 3ds-cmake. Clone this repository with submodules:
 
 ```sh
-cmake -S port3ds -B build-3ds -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/3DS.cmake" -DCMAKE_BUILD_TYPE=Release
+git clone --recurse-submodules https://github.com/IIR4/RondoRecomp-3DS.git
+cmake -S port3ds -B build-3ds -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_BUILD_TYPE=Release
 cmake --build build-3ds --target rondo3ds
 ```
 
-The upstream repository is a git submodule; clone this repository with submodules enabled.
+GitHub Actions is configured to build the `.3dsx` and publish it as an artifact. A CI build must pass before that artifact can be considered available.
 
-## Game files
+## SD card layout
 
-The host expects the player's own disc image and related files under `sdmc:/3ds/RondoRecomp/`. Do not commit or distribute copyrighted game data or BIOS files.
+Put your own legally obtained disc image and its referenced track files in:
 
-## Performance target
+`sdmc:/3ds/RondoRecomp/`
 
-60 FPS is a target, not a measured result. The PCE framebuffer can be as large as 832x256, while the 3DS top screen is 400x240. This initial presenter uses CPU nearest-neighbour scaling; profiling may show that a GPU texture path is needed.
+The launcher currently opens `game.cue`; a `.chd` image can be used by naming it `game.cue` only if it is actually a CUE sheet is not correct. Use a CUE sheet named `game.cue` with all referenced track files alongside it.
+
+The BRAM save is stored as `save.bram` in the same directory. No game disc image, BIOS, or other copyrighted game assets are included.
+
+## Still outstanding
+
+- CIA packaging and install testing.
+- Touch-screen menus, configurable controls, and settings.
+- Robust suspend/resume and error recovery.
+- GPU-accelerated scaling and frame-time profiling.
+- Real New Nintendo 3DS testing, compatibility testing and performance measurements.
+
+60 FPS is not claimed until it is measured consistently on real hardware.
