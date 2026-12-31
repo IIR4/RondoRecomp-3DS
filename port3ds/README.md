@@ -39,9 +39,10 @@ No game disc image, BIOS, or other copyrighted game assets are included.
 
 ## Not yet verified / outstanding
 
-- The CI job must complete its build, verify, and artifact-upload steps before a downloadable `.3dsx` is confirmed.
+- CI cross-build verified successfully on 2026-12-31; the `.3dsx` artifact was uploaded. This confirms compilation and packaging as homebrew, not on-device runtime compatibility.
 - CIA packaging and install testing.
 - A full graphical touch menu and configurable per-button remapping.
+- Automatic fallback from an invalid/unbootable CUE image to a valid CHD image.
 - Robust suspend/resume and broader runtime error recovery.
 - GPU-accelerated scaling and detailed frame-time profiling.
 - Real New Nintendo 3DS boot, gameplay, compatibility, audio and save testing.
