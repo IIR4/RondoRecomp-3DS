@@ -21,8 +21,13 @@ jobs:
           submodules: recursive
       - name: Configure
         run: cmake -S port3ds -B build-3ds -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/3DS.cmake -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build-3ds --target rondo3ds --parallel 2
+      - name: Build application and generated 3DSX
+        run: cmake --build build-3ds --parallel 2
+      - name: Verify generated homebrew file
+        run: |
+          test -s build-3ds/rondo3ds.3dsx
+          file build-3ds/rondo3ds.3dsx
+          ls -lh build-3ds/rondo3ds.3dsx
       - name: Upload homebrew build
         uses: actions/upload-artifact@v4
         with:
