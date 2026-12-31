@@ -1,0 +1,3 @@
+[submodule "upstream/RondoRecomp"]
+	path = upstream/RondoRecomp
+	url = https://github.com/gminustwo/RondoRecomp.git
