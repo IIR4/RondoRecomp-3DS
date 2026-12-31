@@ -14,6 +14,7 @@
 #include "port.h"
 
 #define GAME_CUE  "sdmc:/3ds/RondoRecomp/game.cue"
+#define GAME_CHD  "sdmc:/3ds/RondoRecomp/game.chd"
 #define SAVE_FILE "sdmc:/3ds/RondoRecomp/save.bram"
 #define AUDIO_FRAMES 735
 #define AUDIO_BUFS 3
@@ -55,12 +56,11 @@ static void save_if_dirty(void)
     FILE *f = fopen(SAVE_FILE ".tmp", "wb");
     if (!f) return;
     size_t n = fwrite(machine.bram, 1, 0x800, f);
-    fclose(f);
-    if (n == 0x800) {
-        remove(SAVE_FILE);
-        rename(SAVE_FILE ".tmp", SAVE_FILE);
+    int close_result = fclose(f);
+    if (n == 0x800 && close_result == 0 && rename(SAVE_FILE ".tmp", SAVE_FILE) == 0)
         machine.bram_dirty = false;
-    }
+    else
+        remove(SAVE_FILE ".tmp");
 }
 
 static void present_top(void)
@@ -107,7 +107,14 @@ static bool audio_init(void)
 
     for (int i = 0; i < AUDIO_BUFS; ++i) {
         audio_mem[i] = (int16_t *)linearAlloc(AUDIO_FRAMES * 2 * sizeof(int16_t));
-        if (!audio_mem[i]) return false;
+        if (!audio_mem[i]) {
+            for (int j = 0; j < i; ++j) {
+                linearFree(audio_mem[j]);
+                audio_mem[j] = NULL;
+            }
+            ndspExit();
+            return false;
+        }
         memset(&wave[i], 0, sizeof wave[i]);
         wave[i].data_vaddr = audio_mem[i];
         wave[i].nsamples = AUDIO_FRAMES;
@@ -147,9 +154,20 @@ int main(int argc, char **argv)
     consoleInit(GFX_BOTTOM, NULL);
 
     char error[256] = {0};
-    if (!pce_init(&machine, GAME_CUE, error, sizeof error)) {
+    const char *disc_path = GAME_CUE;
+    FILE *probe = fopen(GAME_CUE, "rb");
+    if (probe) {
+        fclose(probe);
+    } else {
+        probe = fopen(GAME_CHD, "rb");
+        if (probe) {
+            fclose(probe);
+            disc_path = GAME_CHD;
+        }
+    }
+    if (!pce_init(&machine, disc_path, error, sizeof error)) {
         printf("Could not open game disc:\n%s\n", error);
-        printf("\nExpected: %s\n", GAME_CUE);
+        printf("\nExpected: %s or %s\n", GAME_CUE, GAME_CHD);
         printf("Put your own CUE/BIN or CHD files in that folder.");
         printf("\nPress START to quit.");
         while (aptMainLoop()) {
