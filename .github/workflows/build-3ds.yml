@@ -27,7 +27,6 @@ jobs:
         run: |
           find build-3ds -type f -name 'rondo3ds.3dsx' -size +0c -print
           test -s build-3ds/rondo3ds.3dsx
-          file build-3ds/rondo3ds.3dsx
           ls -lh build-3ds/rondo3ds.3dsx
       - name: Upload homebrew build
         uses: actions/upload-artifact@v4
