@@ -84,7 +84,7 @@ static void present_top(void)
         int sy = y * sh / dh;
         for (int x = 0; x < dw; ++x) {
             int sx = x * sw / dw;
-            uint32_t c = machine.vdc.fb[sy * sw + sx];
+            uint32_t c = machine.vdc.fb[(size_t)sy * PCE_FB_MAX_W + (size_t)sx];
             /*
              * libctru's GSP_BGR8 framebuffer is column-major and vertically
              * inverted in memory: one column is fbh pixels, bottom-to-top.
