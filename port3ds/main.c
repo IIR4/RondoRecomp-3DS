@@ -92,6 +92,7 @@ static void bottom_status(void)
     printf(" Smooth fades : %s\n", smooth_fades ? "ON" : "OFF");
     printf(" Wide display : %s\n", widescreen ? "ON" : "OFF");
     printf(" Frame rate   : %u FPS\n", fps_value);
+    printf(" Audio output : %s\n", audio_ready ? "ON" : "OFF");
     printf("\n A = Attack   B = Subweapon\n");
     printf(" START = RUN   SELECT = Select\n");
     printf("\n HOME = Exit safely\n");
@@ -290,21 +291,34 @@ int main(int argc, char **argv)
     APT_SetAppCpuTimeLimit(80);
 
     char error[256] = {0};
-    const char *disc_path = GAME_CUE;
-    FILE *probe = fopen(GAME_CUE, "rb");
-    if (probe) {
+    bool booted = false;
+    const char *disc_candidates[] = {GAME_CUE, GAME_CHD};
+    char last_error[256] = "No game image found.";
+
+    /* Try both formats: a broken CUE must not block a valid CHD fallback. */
+    for (unsigned i = 0; i < sizeof disc_candidates / sizeof disc_candidates[0]; ++i) {
+        FILE *probe = fopen(disc_candidates[i], "rb");
+        if (!probe) continue;
         fclose(probe);
-    } else {
-        probe = fopen(GAME_CHD, "rb");
-        if (probe) {
-            fclose(probe);
-            disc_path = GAME_CHD;
+
+        error[0] = 0;
+        if (!pce_init(&machine, disc_candidates[i], error, sizeof error)) {
+            snprintf(last_error, sizeof last_error, "%s: %.190s", disc_candidates[i], error);
+            continue;
         }
+        if (!pce_boot(&machine, error, sizeof error)) {
+            snprintf(last_error, sizeof last_error, "%s: %.190s", disc_candidates[i], error);
+            pce_close(&machine);
+            continue;
+        }
+        booted = true;
+        break;
     }
-    if (!pce_init(&machine, disc_path, error, sizeof error)) {
-        printf("Could not open game disc:\n%s\n", error);
-        printf("\nExpected: %s or %s\n", GAME_CUE, GAME_CHD);
-        printf("Put your own CUE/BIN or CHD files in that folder.");
+
+    if (!booted) {
+        printf("Could not boot a supported game image:\n%s\n", last_error);
+        printf("\nExpected: %s + its track files, or %s\n", GAME_CUE, GAME_CHD);
+        printf("Place your own legally obtained game files in that folder.");
         printf("\nPress START to quit.");
         while (aptMainLoop()) {
             hidScanInput();
@@ -314,20 +328,13 @@ int main(int argc, char **argv)
         gfxExit();
         return 1;
     }
-
     load_save();
     settings_load();
     settings_apply();
     bottom_status();
     pce_set_program(&decomp_program);
-    if (!pce_boot(&machine, error, sizeof error)) {
-        printf("Disc boot failed:\n%s\n", error);
-        pce_close(&machine);
-        gfxExit();
-        return 1;
-    }
-
-    audio_init();
+    (void)audio_init();
+    bottom_status();
     while (aptMainLoop()) {
         hidScanInput();
         /* START is the PC Engine RUN button; HOME exits through aptMainLoop(). */
