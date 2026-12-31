@@ -5,16 +5,16 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: rondorecomp-3ds-build
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
     steps:
-      - name: Install checkout prerequisites
-        run: |
-          dkp-pacman -Sy --noconfirm
-          dkp-pacman -S --noconfirm 3ds-cmake citro3d
       - name: Checkout with upstream source
         uses: actions/checkout@v4
         with:
