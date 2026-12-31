@@ -85,13 +85,17 @@ static void present_top(void)
         for (int x = 0; x < dw; ++x) {
             int sx = x * sw / dw;
             uint32_t c = machine.vdc.fb[sy * sw + sx];
-            size_t at = ((size_t)(oy + y) * fbw + (ox + x)) * 3;
-            dst[at] = (uint8_t)c;
-            dst[at + 1] = (uint8_t)(c >> 8);
-            dst[at + 2] = (uint8_t)(c >> 16);
+            /*
+             * libctru's GSP_BGR8 framebuffer is column-major and vertically
+             * inverted in memory: one column is fbh pixels, bottom-to-top.
+             * gfxGetFramebuffer() reports the logical 400x240 dimensions.
+             */
+            size_t at = ((size_t)(ox + x) * fbh + (fbh - 1 - (oy + y))) * 3;
+            dst[at] = (uint8_t)c;          /* B */
+            dst[at + 1] = (uint8_t)(c >> 8); /* G */
+            dst[at + 2] = (uint8_t)(c >> 16);/* R */
         }
     }
-    GSPGPU_FlushDataCache(dst, (u32)((size_t)fbw * fbh * 3));
 }
 
 static bool audio_init(void)
