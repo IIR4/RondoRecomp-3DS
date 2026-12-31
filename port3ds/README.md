@@ -1,6 +1,6 @@
 # New Nintendo 3DS port layer
 
-## Current implementation
+## Implemented host layer
 
 - libctru application lifecycle and top-screen framebuffer presentation.
 - New Nintendo 3DS button mapping to PC Engine controls.
@@ -8,7 +8,7 @@
 - NDSP stereo PCM output at the upstream 44.1 kHz sample rate.
 - PC Engine backup RAM loaded from and saved to SD storage.
 - ARMv6K coroutine context switching for the New 3DS ARM11 CPU.
-- CMake target and GitHub Actions build workflow for a homebrew `.3dsx` artifact.
+- CMake build and GitHub Actions packaging of a homebrew `.3dsx` file.
 
 ## Build
 
@@ -17,27 +17,30 @@ Install devkitPro with devkitARM, libctru, citro3d and 3ds-cmake. Clone this rep
 ```sh
 git clone --recurse-submodules https://github.com/IIR4/RondoRecomp-3DS.git
 cmake -S port3ds -B build-3ds -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake -DCMAKE_BUILD_TYPE=Release
-cmake --build build-3ds --target rondo3ds
+cmake --build build-3ds --parallel 2
 ```
 
-GitHub Actions is configured to build the `.3dsx` and publish it as an artifact. The ARMv6K coroutine implementation is specific to the New 3DS target and replaces the upstream x86-64/AArch64 implementation in the build.
+Build the default target set, not only the ELF executable: devkitPro's `ctr_create_3dsx` generation target must also run. CI verifies that `build-3ds/rondo3ds.3dsx` exists before uploading it.
 
 ## SD card layout
 
-Put your own legally obtained disc image and its referenced track files in:
+Create `sdmc:/3ds/RondoRecomp/` and put your own legally obtained game disc image there:
 
-`sdmc:/3ds/RondoRecomp/`
+- `game.cue` and every track file referenced by the CUE sheet, or
+- `game.chd`.
 
-The launcher currently opens a CUE sheet named `game.cue`. Keep every track file referenced by that CUE sheet alongside it. Although the upstream PC Engine runtime can read CHD images, this launcher currently expects the path `game.cue`; CHD autodetection is not yet implemented.
+The launcher checks for `game.cue` first, then falls back to `game.chd`. The upstream disc reader supports both formats. The BRAM save is stored as `save.bram` in the same directory.
 
-The BRAM save is stored as `save.bram` in the same directory. No game disc image, BIOS, or other copyrighted game assets are included.
+No game disc image, BIOS, or other copyrighted game assets are included.
 
-## Still outstanding
+## Not yet verified / outstanding
 
+- Successful generation and publication of the `.3dsx` artifact is being checked by CI.
 - CIA packaging and install testing.
 - Touch-screen menus, configurable controls, and settings.
 - Robust suspend/resume and error recovery.
 - GPU-accelerated scaling and frame-time profiling.
-- Real New Nintendo 3DS testing, compatibility testing and performance measurements.
+- Real New Nintendo 3DS boot, gameplay, compatibility, audio and save testing.
+- Sustained frame-rate measurement on real hardware.
 
-60 FPS is not claimed until it is measured consistently on real hardware.
+A successful cross-compile is not proof of a successful boot or playable game. 60 FPS remains a target, not a measured result.
