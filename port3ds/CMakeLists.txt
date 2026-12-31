@@ -22,6 +22,7 @@ get_target_property(_pce_sources pce SOURCES)
 list(FILTER _pce_sources EXCLUDE REGEX "(^|/)runtime/util/coroutine\\.c$")
 set_property(TARGET pce PROPERTY SOURCES "${_pce_sources}")
 target_sources(pce PRIVATE "${CMAKE_CURRENT_LIST_DIR}/coroutine_3ds.c")
+target_include_directories(pce PRIVATE "${RONDO_UPSTREAM}/runtime/util")
 
 add_executable(rondo3ds main.c)
 target_include_directories(rondo3ds PRIVATE
