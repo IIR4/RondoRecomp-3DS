@@ -8,6 +8,9 @@
 - NDSP stereo PCM output at the upstream 44.1 kHz sample rate.
 - PC Engine backup RAM loaded from SD, saved through a temporary file, and recovered from a backup if replacement is interrupted.
 - Correct fixed-stride source framebuffer addressing and New 3DS column-major BGR8 presentation.
+- Bottom-screen status dashboard with live frame-rate estimate.
+- Touch and X/Y controls for smooth palette fades and optional widescreen rendering.
+- Versioned SD-card settings with validation and backup-safe replacement.
 - ARMv6K coroutine context switching for the New 3DS ARM11 CPU.
 - CMake cross-build target and GitHub Actions upload of a homebrew `.3dsx` file.
 
@@ -38,9 +41,9 @@ No game disc image, BIOS, or other copyrighted game assets are included.
 
 - The CI job must complete its build, verify, and artifact-upload steps before a downloadable `.3dsx` is confirmed.
 - CIA packaging and install testing.
-- Touch-screen menus, configurable controls, and settings.
+- A full graphical touch menu and configurable per-button remapping.
 - Robust suspend/resume and broader runtime error recovery.
-- GPU-accelerated scaling and frame-time profiling.
+- GPU-accelerated scaling and detailed frame-time profiling.
 - Real New Nintendo 3DS boot, gameplay, compatibility, audio and save testing.
 - Sustained frame-rate measurement on real hardware.
 
