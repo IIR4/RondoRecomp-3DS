@@ -7,6 +7,7 @@
 - Upstream decompiled game program activated through `decomp_program`.
 - NDSP stereo PCM output at the upstream 44.1 kHz sample rate.
 - PC Engine backup RAM loaded from and saved to SD storage.
+- ARMv6K coroutine context switching for the New 3DS ARM11 CPU.
 - CMake target and GitHub Actions build workflow for a homebrew `.3dsx` artifact.
 
 ## Build
@@ -19,7 +20,7 @@ cmake -S port3ds -B build-3ds -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/3DS.cmake 
 cmake --build build-3ds --target rondo3ds
 ```
 
-GitHub Actions is configured to build the `.3dsx` and publish it as an artifact. A CI build must pass before that artifact can be considered available.
+GitHub Actions is configured to build the `.3dsx` and publish it as an artifact. The ARMv6K coroutine implementation is specific to the New 3DS target and replaces the upstream x86-64/AArch64 implementation in the build.
 
 ## SD card layout
 
@@ -27,7 +28,7 @@ Put your own legally obtained disc image and its referenced track files in:
 
 `sdmc:/3ds/RondoRecomp/`
 
-The launcher currently opens `game.cue`; a `.chd` image can be used by naming it `game.cue` only if it is actually a CUE sheet is not correct. Use a CUE sheet named `game.cue` with all referenced track files alongside it.
+The launcher currently opens a CUE sheet named `game.cue`. Keep every track file referenced by that CUE sheet alongside it. Although the upstream PC Engine runtime can read CHD images, this launcher currently expects the path `game.cue`; CHD autodetection is not yet implemented.
 
 The BRAM save is stored as `save.bram` in the same directory. No game disc image, BIOS, or other copyrighted game assets are included.
 
