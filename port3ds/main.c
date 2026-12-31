@@ -1,11 +1,8 @@
 /*
- * RondoRecomp 3DS host entry point.
- *
- * This is the first hardware-facing layer: boot the upstream PCE machine,
- * read the New 3DS controls, and present its framebuffer on the top screen.
- * Game data is expected at sdmc:/3ds/RondoRecomp/game.cue.
- *
- * Copyrighted game data and BIOS files are deliberately not included.
+ * RondoRecomp New Nintendo 3DS host.
+ * Game image: sdmc:/3ds/RondoRecomp/game.cue
+ * Save RAM:   sdmc:/3ds/RondoRecomp/save.bram
+ * Game data is supplied by the player and is not distributed here.
  */
 #include <3ds.h>
 #include <stdbool.h>
@@ -14,76 +11,147 @@
 #include <string.h>
 
 #include "pce/pce.h"
+#include "port.h"
 
-#define GAME_CUE "sdmc:/3ds/RondoRecomp/game.cue"
-#define TOP_W 400
-#define TOP_H 240
+#define GAME_CUE  "sdmc:/3ds/RondoRecomp/game.cue"
+#define SAVE_FILE "sdmc:/3ds/RondoRecomp/save.bram"
+#define AUDIO_FRAMES 735
+#define AUDIO_BUFS 3
 
 static Pce machine;
-static bool machine_ready;
+static ndspWaveBuf wave[AUDIO_BUFS];
+static int16_t *audio_mem[AUDIO_BUFS];
+static bool audio_ready;
 
 static uint8_t read_pad(void)
 {
     u32 k = hidKeysHeld();
     uint8_t pad = 0;
-    if (k & KEY_A)      pad |= PAD_I;
-    if (k & KEY_B)      pad |= PAD_II;
+    if (k & KEY_A) pad |= PAD_I;
+    if (k & KEY_B) pad |= PAD_II;
     if (k & KEY_SELECT) pad |= PAD_SELECT;
-    if (k & KEY_START)  pad |= PAD_RUN;
-    if (k & KEY_UP)     pad |= PAD_UP;
-    if (k & KEY_RIGHT)  pad |= PAD_RIGHT;
-    if (k & KEY_DOWN)   pad |= PAD_DOWN;
-    if (k & KEY_LEFT)   pad |= PAD_LEFT;
+    if (k & KEY_START) pad |= PAD_RUN;
+    if (k & KEY_UP) pad |= PAD_UP;
+    if (k & KEY_RIGHT) pad |= PAD_RIGHT;
+    if (k & KEY_DOWN) pad |= PAD_DOWN;
+    if (k & KEY_LEFT) pad |= PAD_LEFT;
     return pad;
 }
 
-/* Nearest-neighbour fit. Preserve the source aspect ratio and centre it. */
-static void present_top(const Pce *p)
+static void load_save(void)
+{
+    FILE *f = fopen(SAVE_FILE, "rb");
+    if (!f) return;
+    uint8_t data[0x800];
+    size_t n = fread(data, 1, sizeof data, f);
+    fclose(f);
+    if (n == sizeof data && !memcmp(data, "HUBM", 4))
+        memcpy(machine.bram, data, sizeof data);
+}
+
+static void save_if_dirty(void)
+{
+    if (!machine.bram_dirty) return;
+    FILE *f = fopen(SAVE_FILE ".tmp", "wb");
+    if (!f) return;
+    size_t n = fwrite(machine.bram, 1, 0x800, f);
+    fclose(f);
+    if (n == 0x800) {
+        remove(SAVE_FILE);
+        rename(SAVE_FILE ".tmp", SAVE_FILE);
+        machine.bram_dirty = false;
+    }
+}
+
+static void present_top(void)
 {
     u16 fbw = 0, fbh = 0;
     u8 *dst = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &fbw, &fbh);
-    if (!dst || p->vdc.fb_w <= 0 || p->vdc.fb_h <= 0) return;
+    if (!dst || machine.vdc.fb_w <= 0 || machine.vdc.fb_h <= 0) return;
 
     memset(dst, 0, (size_t)fbw * fbh * 3);
-    int sw = p->vdc.fb_w;
-    int sh = p->vdc.fb_h;
-    int dw = TOP_W, dh = TOP_H;
+    int sw = machine.vdc.fb_w;
+    int sh = machine.vdc.fb_h;
+    int dw = 400, dh = 240;
     if ((int64_t)dw * sh > (int64_t)dh * sw)
         dw = (int)((int64_t)dh * sw / sh);
     else
         dh = (int)((int64_t)dw * sh / sw);
-
     int ox = ((int)fbw - dw) / 2;
     int oy = ((int)fbh - dh) / 2;
+
     for (int y = 0; y < dh; ++y) {
         int sy = y * sh / dh;
         for (int x = 0; x < dw; ++x) {
             int sx = x * sw / dw;
-            uint32_t c = p->vdc.fb[sy * sw + sx]; /* upstream ARGB */
+            uint32_t c = machine.vdc.fb[sy * sw + sx];
             size_t at = ((size_t)(oy + y) * fbw + (ox + x)) * 3;
-            dst[at + 0] = (uint8_t)c;         /* B */
-            dst[at + 1] = (uint8_t)(c >> 8);  /* G */
-            dst[at + 2] = (uint8_t)(c >> 16); /* R */
+            dst[at] = (uint8_t)c;
+            dst[at + 1] = (uint8_t)(c >> 8);
+            dst[at + 2] = (uint8_t)(c >> 16);
         }
     }
     GSPGPU_FlushDataCache(dst, (u32)((size_t)fbw * fbh * 3));
+}
+
+static bool audio_init(void)
+{
+    if (R_FAILED(ndspInit())) return false;
+    ndspSetOutputMode(NDSP_OUTPUT_STEREO);
+    ndspChnReset(0);
+    ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
+    ndspChnSetRate(0, SND_RATE);
+    ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
+    float mix[12] = {1.0f, 1.0f};
+    ndspChnSetMix(0, mix);
+
+    for (int i = 0; i < AUDIO_BUFS; ++i) {
+        audio_mem[i] = (int16_t *)linearAlloc(AUDIO_FRAMES * 2 * sizeof(int16_t));
+        if (!audio_mem[i]) return false;
+        memset(&wave[i], 0, sizeof wave[i]);
+        wave[i].data_vaddr = audio_mem[i];
+        wave[i].nsamples = AUDIO_FRAMES;
+        wave[i].looping = false;
+    }
+    audio_ready = true;
+    return true;
+}
+
+static void audio_pump(void)
+{
+    if (!audio_ready) return;
+    for (int i = 0; i < AUDIO_BUFS; ++i) {
+        if (wave[i].status != NDSP_WBUF_DONE && wave[i].status != NDSP_WBUF_FREE)
+            continue;
+        pce_audio_render(&machine, audio_mem[i], AUDIO_FRAMES);
+        DSP_FlushDataCache(audio_mem[i], AUDIO_FRAMES * 2 * sizeof(int16_t));
+        wave[i].status = NDSP_WBUF_FREE;
+        ndspChnWaveBufAdd(0, &wave[i]);
+    }
+}
+
+static void audio_exit(void)
+{
+    if (!audio_ready) return;
+    ndspChnWaveBufClear(0);
+    for (int i = 0; i < AUDIO_BUFS; ++i)
+        if (audio_mem[i]) linearFree(audio_mem[i]);
+    ndspExit();
+    audio_ready = false;
 }
 
 int main(int argc, char **argv)
 {
     (void)argc; (void)argv;
     gfxInitDefault();
-    gfxSet3D(false);
-    gfxSetScreenFormat(GFX_TOP, GSP_BGR8_OES);
-    gfxSetScreenFormat(GFX_BOTTOM, GSP_BGR8_OES);
     consoleInit(GFX_BOTTOM, NULL);
 
     char error[256] = {0};
     if (!pce_init(&machine, GAME_CUE, error, sizeof error)) {
-        printf("RondoRecomp: disc open failed\n%s\n", error);
-        printf("\nPlace your own game files in:\n");
-        printf("sdmc:/3ds/RondoRecomp/\n");
-        printf("\nPress START to exit.");
+        printf("Could not open game disc:\n%s\n", error);
+        printf("\nExpected: %s\n", GAME_CUE);
+        printf("Put your own CUE/BIN or CHD files in that folder.");
+        printf("\nPress START to quit.");
         while (aptMainLoop()) {
             hidScanInput();
             if (hidKeysDown() & KEY_START) break;
@@ -92,26 +160,33 @@ int main(int argc, char **argv)
         gfxExit();
         return 1;
     }
-    machine_ready = true;
+
+    load_save();
+    pce_set_program(&decomp_program);
     if (!pce_boot(&machine, error, sizeof error)) {
-        printf("RondoRecomp: boot failed\n%s\n", error);
+        printf("Disc boot failed:\n%s\n", error);
         pce_close(&machine);
         gfxExit();
         return 1;
     }
 
+    audio_init();
     while (aptMainLoop()) {
         hidScanInput();
         if (hidKeysDown() & KEY_START) break;
         machine.pad = read_pad();
         pce_run_frame(&machine);
-        present_top(&machine);
+        present_top();
+        audio_pump();
+        save_if_dirty();
         gfxFlushBuffers();
         gfxSwapBuffers();
         gspWaitForVBlank();
     }
 
-    if (machine_ready) pce_close(&machine);
+    save_if_dirty();
+    audio_exit();
+    pce_close(&machine);
     gfxExit();
     return 0;
 }
